@@ -215,7 +215,7 @@ h1,h2,h3{letter-spacing:-.02em}
                             SuaraAsli Studio
                         </h1>
                         <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25">
-                            v4 • Hitam Putih
+                            v5 • Hitam Putih
                         </span>
                     </div>
                     <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -839,17 +839,17 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                 <!-- Form Tambah Backup Gemini API Key -->
                 <div class="p-3.5 rounded-xl bg-indigo-500/5 border border-indigo-500/25 space-y-2.5">
                     <p class="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                        ➕ Tambah API Backup (Opsional — Mempercepat 2x–5x Lipat)
+                        🔑 Isi API Key Gemini (Wajib Sekali — Simpan di HP Ini)
                     </p>
                     <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                        Punya kunci Gemini API tambahan? Masukkan di sini agar setiap segmen diproses serentak di banyak jalur tanpa terkena antrean limit. Disimpan aman di browser Anda sendiri.
+                        Di web ini API utama bawaan kosong, jadi generate ditolak Google (403) sampai key diisi. Buat/ambil key di aistudio.google.com/apikey, tempel di sini, lalu Simpan. Key hanya tersimpan di browser HP ini — jangan kirim key ke chat/bot.
                     </p>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <input id="backupKeyLabel" type="text" placeholder="Nama (mis: Backup 2)" class="text-xs rounded-xl bg-white dark:bg-studio-850 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500">
+                        <input id="backupKeyLabel" type="text" placeholder="Nama (mis: API Saya)" class="text-xs rounded-xl bg-white dark:bg-studio-850 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500">
                         <input id="backupKeyValue" type="password" placeholder="Tempel API Key (AIza...)" class="sm:col-span-2 text-xs font-mono rounded-xl bg-white dark:bg-studio-850 border border-slate-300 dark:border-slate-700 px-3 py-2 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500">
                     </div>
                     <button id="btnAddBackupKey" type="button" class="w-full py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition-all active:scale-[0.99]">
-                        Simpan &amp; Aktifkan API Backup
+                        Simpan &amp; Aktifkan API Key
                     </button>
                 </div>
 
@@ -1525,12 +1525,16 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
             }
 
             function getActiveApiSlots() {
-                const primary = state.apiPool.find(s => s.id === "primary") || state.apiPool[0];
+                const withKey = state.apiPool.filter(s => s.key && String(s.key).trim().length >= 15);
                 if (!isBackupSystemEnabled()) {
-                    return [primary];
+                    const primary = withKey.find(s => s.id === "primary");
+                    return primary ? [primary] : withKey.filter(s => s.enabled !== false);
                 }
-                const enabled = state.apiPool.filter(s => s.id === "primary" || s.enabled !== false);
-                return enabled.length > 0 ? enabled : [primary];
+                return withKey.filter(s => s.id === "primary" || s.enabled !== false);
+            }
+
+            function hasUsableApiKey() {
+                return getActiveApiSlots().length > 0;
             }
 
             function syncBackupCheckboxUI(checked) {
@@ -1547,10 +1551,12 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                 const activeSlots = getActiveApiSlots();
                 const count = activeSlots.length;
                 if (el.apiCountBadge) {
-                    el.apiCountBadge.textContent = backupOn ? String(count) : "OFF";
+                    el.apiCountBadge.textContent = String(count);
                 }
                 if (el.enginePoolSummary) {
-                    if (!backupOn) {
+                    if (count === 0) {
+                        el.enginePoolSummary.textContent = "🔑 Belum ada API key — isi dulu di menu API";
+                    } else if (!backupOn) {
                         el.enginePoolSummary.textContent = "🔌 Jalur Aktif: Murni API #1 (Backup Dimatikan)";
                     } else if (count > 1) {
                         el.enginePoolSummary.textContent = `🔌 Jalur Aktif: ${count} API (Backup hanya saat error/limit)`;
@@ -1568,15 +1574,18 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                 const now = Date.now();
                 el.apiPoolList.innerHTML = state.apiPool.map(slot => {
                     const isPrimary = slot.id === "primary";
-                    const isSlotEnabled = isPrimary || (backupOn && slot.enabled !== false);
+                    const hasKey = !!(slot.key && String(slot.key).trim().length >= 15);
+                    const isSlotEnabled = hasKey && (isPrimary || slot.enabled !== false);
                     const inCooldown = slot.cooldownUntil > now;
                     const remainSec = inCooldown ? Math.ceil((slot.cooldownUntil - now) / 1000) : 0;
                     const maskedKey = isPrimary
-                        ? "Kunci Runtime Bawaan (Otomatis)"
+                        ? (hasKey ? "Kunci bawaan terisi" : "Kosong di web — isi API key di bawah")
                         : `${slot.key.slice(0, 6)}••••••••${slot.key.slice(-4)}`;
 
                     let statusPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">● Aktif</span>`;
-                    if (!isSlotEnabled) {
+                    if (!hasKey) {
+                        statusPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400">Kosong</span>`;
+                    } else if (!isSlotEnabled) {
                         statusPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 dark:bg-studio-800 text-slate-500">Nonaktif</span>`;
                     } else if (inCooldown) {
                         statusPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-600 dark:text-amber-300">⏳ Cooldown ${remainSec}d</span>`;
@@ -1642,7 +1651,7 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                 el.backupKeyValue.value = "";
                 el.backupKeyLabel.value = "";
                 renderApiPoolModal();
-                showToast(`${labelVal} aktif! Jalur Backup hanya aktif saat API #1 gagal atau kena limit.`, "success");
+                showToast(`${labelVal} aktif! Tutup menu ini lalu tap Buat Audio lagi.`, "success");
             }
 
             function toggleBackupApiKey(slotId, isChecked) {
@@ -2654,6 +2663,19 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
              * -----------------------------------------------------------------
              */
             async function fetchWithApiPool(modelName, payloadObj, opts = {}) {
+                if (!hasUsableApiKey()) {
+                    setApiStatus("error", "API key belum diisi", "Isi API key Gemini sekali di menu ini, simpan, lalu tap Buat Audio lagi. Key hanya tersimpan di browser HP ini.");
+                    try {
+                        renderApiPoolModal();
+                        el.apiModalOverlay.classList.remove("hidden");
+                        el.apiModalOverlay.classList.add("flex");
+                        if (el.backupKeyValue) setTimeout(() => el.backupKeyValue.focus(), 80);
+                    } catch (_e) {}
+                    const noKey = new Error("API key belum diisi. Isi API key Gemini di menu API, simpan, lalu coba lagi.");
+                    noKey.status = 403;
+                    noKey.noApiKey = true;
+                    throw noKey;
+                }
                 const backupOn = isBackupSystemEnabled();
                 const maxRetries = opts.maxRetries !== undefined ? opts.maxRetries : 3;
                 const timeoutMs = opts.timeoutMs || (backupOn ? 24000 : 38000);
@@ -2743,7 +2765,7 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                         const hasOtherHealthyApi = activePool.some(
                             s => s.id !== slot.id && s.cooldownUntil <= Date.now()
                         );
-                        const isRetryable = [401, 403, 408, 429, 500, 502, 503, 504].includes(response.status);
+                        const isRetryable = [408, 429, 500, 502, 503, 504].includes(response.status) || ((response.status === 401 || response.status === 403) && hasOtherHealthyApi);
 
                         if (response.status === 429) {
                             const cooldown = hasOtherHealthyApi ? 8000 : Math.min(7500, 2200 * (attempt + 1));
@@ -2768,11 +2790,15 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                             setApiStatus(
                                 "busy",
                                 hasOtherHealthyApi
-                                    ? `${slot.label} Bermasalah (HTTP ${response.status}) — Pindah ke Backup`
-                                    : `Server ${slot.label} Sedang Padat (HTTP ${response.status})`,
+                                    ? `${slot.label} Ditolak (HTTP ${response.status}) — Pindah ke API Lain`
+                                    : (response.status === 401 || response.status === 403
+                                        ? `API key ditolak Google (HTTP ${response.status})`
+                                        : `Server ${slot.label} Sedang Padat (HTTP ${response.status})`),
                                 hasOtherHealthyApi
-                                    ? "Otomatis beralih ke jalur API Backup dengan profil suara yang sama."
-                                    : "Sistem otomatis mengulang dengan cepat. Anda juga bisa mengaktifkan API Backup di menu atas.",
+                                    ? "Otomatis beralih ke jalur API lain dengan profil suara yang sama."
+                                    : (response.status === 401 || response.status === 403
+                                        ? "Cek API key-nya: masih aktif, Gemini API aktif, dan tidak dibatasi domain lain. Bila model terbaru belum diizinkan, aplikasi otomatis mencoba mesin cadangan."
+                                        : "Sistem otomatis mengulang dengan cepat."),
                                 hasOtherHealthyApi ? 0 : cooldown
                             );
                         }
@@ -3026,8 +3052,8 @@ Dengan pemrosesan neural generasi terbaru, setiap tanda koma, jeda napas, dan pe
                 } catch (err) {
                     const msg = String(err.message || "").toLowerCase();
                     const modelUnavailable =
-                        err.status === 404 ||
-                        (err.status === 400 && (msg.includes("model") || msg.includes("not found") || msg.includes("interactions") || msg.includes("speech")));
+                        !err.noApiKey && (err.status === 404 || err.status === 403 ||
+                        (err.status === 400 && (msg.includes("model") || msg.includes("not found") || msg.includes("interactions") || msg.includes("speech"))));
                     if (!modelUnavailable || (state.stopRequested && opts.respectStop)) throw err;
                     state.ttsLegacyOnly = true;
                     showToast("Model TTS terbaru belum tersedia di API key ini, otomatis memakai mesin cadangan dengan suara yang sama.", "warning");
